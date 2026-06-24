@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Mi Historial — Plataforma Limpiaparabrisas</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand"><span class="brand-icon">🚘</span>Plataforma de Apoyo</div>
+    <div class="nav-menu">
+      <a href="dashboard.html" class="nav-link">Inicio</a>
+      <a href="oportunidades.html" class="nav-link">Oportunidades</a>
+      <a href="historial.html" class="nav-link active">Mi historial</a>
+      <a href="perfil.html" class="nav-link">Mi perfil</a>
+      <div class="nav-user">
+        <div class="nav-avatar" id="avatar">?</div>
+        <span class="nav-name" id="nav-nombre">...</span>
+        <button class="btn btn-outline" id="btn-logout">Salir</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="page-header">
+      <h2>Mi historial de atenciones</h2>
+      <p>Registro de apoyos que has recibido</p>
+    </div>
+    <div id="lista" class="loading">Cargando historial...</div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    async function init() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) { window.location.href = 'index.html'; return; }
+
+      const { data: usuario } = await supabaseClient
+        .from('usuarios').select('nombre').eq('id', session.user.id).single();
+      const nombre = usuario?.nombre || '';
+      document.getElementById('nav-nombre').textContent = nombre.split(' ')[0];
+      document.getElementById('avatar').textContent = nombre.charAt(0).toUpperCase() || '?';
+
+      const { data: persona } = await supabaseClient
+        .from('personas').select('id').eq('usuario_id', session.user.id).single();
+
+      const lista = document.getElementById('lista');
+      lista.className = '';
+
+      if (!persona) {
+        lista.innerHTML = '<div class="empty-state"><div class="empty-icon">👤</div><p>Completa tu perfil primero.</p></div>';
+        return;
+      }
+
+      const { data: atenciones } = await supabaseClient
+        .from('atenciones')
+        .select('*, oportunidades(titulo, organizacion)')
+        .eq('persona_id', persona.id)
+        .order('fecha', { ascending: false });
+
+      if (!atenciones || atenciones.length === 0) {
+        lista.innerHTML = '<div class="empty-state"><div class="empty-icon">📋</div><p>Aún no tienes atenciones registradas.</p></div>';
+        return;
+      }
+
+      lista.innerHTML = atenciones.map(at => `
+        <div class="card">
+          <div class="card-header">
+            <h3>${at.oportunidades?.titulo || 'Atención'}</h3>
+            <span class="badge badge-green">${new Date(at.fecha).toLocaleDateString('es-PE')}</span>
+          </div>
+          <p>Organización: <strong>${at.oportunidades?.organizacion || '—'}</strong></p>
+          ${at.observaciones ? `<p style="margin-top:6px">${at.observaciones}</p>` : ''}
+        </div>
+      `).join('');
+    }
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>

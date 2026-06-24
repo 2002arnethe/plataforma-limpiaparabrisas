@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Mi Perfil — Plataforma Limpiaparabrisas</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand"><span class="brand-icon">🚘</span>Plataforma de Apoyo</div>
+    <div class="nav-menu">
+      <a href="dashboard.html" class="nav-link">Inicio</a>
+      <a href="oportunidades.html" class="nav-link">Oportunidades</a>
+      <a href="historial.html" class="nav-link">Mi historial</a>
+      <a href="perfil.html" class="nav-link active">Mi perfil</a>
+      <div class="nav-user">
+        <div class="nav-avatar" id="avatar">?</div>
+        <span class="nav-name" id="nav-nombre">...</span>
+        <button class="btn btn-outline" id="btn-logout">Salir</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="page-header">
+      <h2>Mi perfil</h2>
+      <p>Actualiza tus datos personales</p>
+    </div>
+
+    <div class="form-card">
+      <div id="alert-error" class="alert alert-error"></div>
+      <div id="alert-success" class="alert alert-success"></div>
+
+      <form id="form-perfil">
+        <div class="form-group">
+          <label>Nombre completo</label>
+          <input type="text" id="nombre" required/>
+        </div>
+        <div class="form-group">
+          <label>Edad</label>
+          <input type="number" id="edad" min="10" max="99"/>
+        </div>
+        <div class="form-group">
+          <label>Zona donde trabajas</label>
+          <input type="text" id="zona"/>
+        </div>
+        <button type="submit" class="btn btn-primary" id="btn-guardar">
+          Guardar cambios
+        </button>
+      </form>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    let userId;
+
+    async function init() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) { window.location.href = 'index.html'; return; }
+      userId = session.user.id;
+
+      const { data: usuario } = await supabaseClient
+        .from('usuarios').select('nombre').eq('id', userId).single();
+      const nombre = usuario?.nombre || '';
+      document.getElementById('nav-nombre').textContent = nombre.split(' ')[0];
+      document.getElementById('avatar').textContent = nombre.charAt(0).toUpperCase() || '?';
+
+      const { data: persona } = await supabaseClient
+        .from('personas').select('*').eq('usuario_id', userId).single();
+
+      if (persona) {
+        document.getElementById('nombre').value = persona.nombre || '';
+        document.getElementById('edad').value   = persona.edad || '';
+        document.getElementById('zona').value   = persona.zona || '';
+      }
+    }
+
+    document.getElementById('form-perfil').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn   = document.getElementById('btn-guardar');
+      const errEl = document.getElementById('alert-error');
+      const okEl  = document.getElementById('alert-success');
+      errEl.classList.remove('show'); okEl.classList.remove('show');
+      btn.disabled = true; btn.textContent = 'Guardando...';
+
+      const nombre = document.getElementById('nombre').value.trim();
+      const edad   = parseInt(document.getElementById('edad').value) || null;
+      const zona   = document.getElementById('zona').value.trim() || null;
+
+      const { error } = await supabaseClient
+        .from('personas').update({ nombre, edad, zona }).eq('usuario_id', userId);
+
+      // También actualizar nombre en tabla usuarios
+      await supabaseClient.from('usuarios').update({ nombre }).eq('id', userId);
+
+      if (error) {
+        errEl.textContent = 'Error al guardar: ' + error.message;
+        errEl.classList.add('show');
+      } else {
+        okEl.textContent = '¡Perfil actualizado correctamente!';
+        okEl.classList.add('show');
+        document.getElementById('nav-nombre').textContent = nombre.split(' ')[0];
+        document.getElementById('avatar').textContent = nombre.charAt(0).toUpperCase();
+        setTimeout(() => okEl.classList.remove('show'), 3000);
+      }
+
+      btn.disabled = false; btn.textContent = 'Guardar cambios';
+    });
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>

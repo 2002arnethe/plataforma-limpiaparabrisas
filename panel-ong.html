@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Panel ONG — Plataforma Limpiaparabrisas</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+
+  <nav class="navbar">
+    <div class="nav-brand"><span class="brand-icon">🏢</span>Panel ONG / Municipio</div>
+    <div class="nav-menu">
+      <div class="nav-user">
+        <div class="nav-avatar" id="avatar">?</div>
+        <span class="nav-name" id="nav-nombre">...</span>
+        <button class="btn btn-outline" id="btn-logout">Salir</button>
+      </div>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="welcome-banner">
+      <h2>Bienvenido/a, <span id="nombre-org">...</span> 🏢</h2>
+      <p>Consulta la lista de personas limpiaparabrisas registradas en el sistema.</p>
+    </div>
+
+    <div class="stats-grid" style="margin-bottom:24px">
+      <div class="stat-card" style="cursor:default">
+        <div class="stat-icon">👥</div>
+        <div class="stat-info">
+          <div class="stat-num" id="total-personas">—</div>
+          <div class="stat-label">Personas registradas</div>
+        </div>
+      </div>
+      <div class="stat-card" style="cursor:default">
+        <div class="stat-icon">📋</div>
+        <div class="stat-info">
+          <div class="stat-num" id="total-atenciones">—</div>
+          <div class="stat-label">Atenciones totales</div>
+        </div>
+      </div>
+      <div class="stat-card" style="cursor:default">
+        <div class="stat-icon">🤝</div>
+        <div class="stat-info">
+          <div class="stat-num" id="total-ops">—</div>
+          <div class="stat-label">Oportunidades activas</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="table-wrapper">
+      <div class="table-toolbar">
+        <input type="text" id="buscador" placeholder="🔍 Buscar por nombre o zona..."/>
+        <span id="contador" style="font-size:13px;color:var(--gray-400)"></span>
+      </div>
+      <div id="tabla-container">
+        <div class="loading">Cargando personas...</div>
+      </div>
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    let todasPersonas = [];
+
+    function renderTabla(personas) {
+      const container = document.getElementById('tabla-container');
+      document.getElementById('contador').textContent = `${personas.length} resultado(s)`;
+
+      if (personas.length === 0) {
+        container.innerHTML = '<div class="empty-state"><div class="empty-icon">🔍</div><p>No se encontraron resultados.</p></div>';
+        return;
+      }
+
+      container.innerHTML = `
+        <table>
+          <thead>
+            <tr>
+              <th>Nombre</th>
+              <th>Edad</th>
+              <th>Zona</th>
+              <th>Fecha de registro</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${personas.map(p => `
+              <tr>
+                <td><strong>${p.nombre}</strong></td>
+                <td>${p.edad ? p.edad + ' años' : '—'}</td>
+                <td>${p.zona || '—'}</td>
+                <td>${new Date(p.created_at).toLocaleDateString('es-PE')}</td>
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    document.getElementById('buscador').addEventListener('input', function() {
+      const term = this.value.toLowerCase();
+      renderTabla(todasPersonas.filter(p =>
+        (p.nombre || '').toLowerCase().includes(term) ||
+        (p.zona || '').toLowerCase().includes(term)
+      ));
+    });
+
+    async function init() {
+      const { data: { session } } = await supabaseClient.auth.getSession();
+      if (!session) { window.location.href = 'index.html'; return; }
+
+      const { data: usuario } = await supabaseClient
+        .from('usuarios').select('nombre, rol').eq('id', session.user.id).single();
+
+      if (!usuario || usuario.rol === 'limpiaparabrisas') {
+        window.location.href = 'dashboard.html'; return;
+      }
+
+      const nombre = usuario.nombre || 'ONG';
+      document.getElementById('nav-nombre').textContent = nombre.split(' ')[0];
+      document.getElementById('avatar').textContent = nombre.charAt(0).toUpperCase();
+      document.getElementById('nombre-org').textContent = nombre.split(' ')[0];
+
+      // Stats
+      const { count: numPersonas } = await supabaseClient
+        .from('personas').select('*', { count: 'exact', head: true });
+      const { count: numAt } = await supabaseClient
+        .from('atenciones').select('*', { count: 'exact', head: true });
+      const { count: numOps } = await supabaseClient
+        .from('oportunidades').select('*', { count: 'exact', head: true });
+
+      document.getElementById('total-personas').textContent  = numPersonas || 0;
+      document.getElementById('total-atenciones').textContent = numAt || 0;
+      document.getElementById('total-ops').textContent        = numOps || 0;
+
+      // Cargar personas
+      const { data: personas } = await supabaseClient
+        .from('personas').select('*').order('created_at', { ascending: false });
+
+      todasPersonas = personas || [];
+      renderTabla(todasPersonas);
+    }
+
+    document.getElementById('btn-logout').addEventListener('click', async () => {
+      await supabaseClient.auth.signOut();
+      window.location.href = 'index.html';
+    });
+
+    init();
+  </script>
+</body>
+</html>

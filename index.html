@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Iniciar sesión — Plataforma Limpiaparabrisas</title>
+  <link rel="stylesheet" href="css/styles.css"/>
+</head>
+<body>
+  <div class="page-auth">
+    <div class="auth-box">
+      <div class="auth-logo">
+        <span class="icon">🚘</span>
+        <h1>Plataforma de Apoyo</h1>
+        <p>Sistema de registro y vinculación</p>
+      </div>
+
+      <div id="alert-error" class="alert alert-error"></div>
+
+      <form id="form-login">
+        <div class="form-group">
+          <label>Correo electrónico</label>
+          <input type="email" id="email" placeholder="correo@ejemplo.com" required/>
+        </div>
+        <div class="form-group">
+          <label>Contraseña</label>
+          <input type="password" id="password" placeholder="••••••••" required/>
+        </div>
+        <button type="submit" class="btn btn-primary" id="btn-login">
+          Iniciar sesión
+        </button>
+      </form>
+
+      <div class="link-row">
+        ¿No tienes cuenta? <a href="registro.html">Regístrate aquí</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+  <script src="js/supabase.js"></script>
+  <script>
+    // Si ya hay sesión, redirigir
+    supabaseClient.auth.getSession().then(({ data }) => {
+      if (data.session) checkRoleAndRedirect(data.session.user.id);
+    });
+
+    async function checkRoleAndRedirect(userId) {
+      const { data } = await supabaseClient
+        .from('usuarios').select('rol').eq('id', userId).single();
+      if (!data) return;
+      window.location.href = data.rol === 'ong' ? 'panel-ong.html' : 'dashboard.html';
+    }
+
+    document.getElementById('form-login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = document.getElementById('btn-login');
+      const alertEl = document.getElementById('alert-error');
+      alertEl.classList.remove('show');
+      btn.disabled = true;
+      btn.textContent = 'Ingresando...';
+
+      const { data, error } = await supabaseClient.auth.signInWithPassword({
+        email: document.getElementById('email').value.trim(),
+        password: document.getElementById('password').value
+      });
+
+      if (error) {
+        alertEl.textContent = 'Correo o contraseña incorrectos.';
+        alertEl.classList.add('show');
+        btn.disabled = false;
+        btn.textContent = 'Iniciar sesión';
+        return;
+      }
+
+      await checkRoleAndRedirect(data.user.id);
+    });
+  </script>
+</body>
+</html>
